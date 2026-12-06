@@ -1,0 +1,1845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Remind Me</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tone.js for gentle synthesized reminder chimes (no external audio URLs) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      margin: 0;
+      padding: 0;
+    }
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    .tab-panel {
+      animation: fadeSlideUp 0.2s ease-out;
+    }
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.85);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center bg-slate-950 text-slate-100 selection:bg-emerald-500/30">
+
+  <!-- Mobile App Shell -->
+  <div id="app-shell" class="w-full max-w-md min-h-screen sm:min-h-[844px] sm:my-4 sm:rounded-[2.25rem] sm:border sm:border-slate-800/90 sm:shadow-2xl bg-slate-900 flex flex-col relative overflow-hidden">
+
+    <!-- Top App Header -->
+    <header class="sticky top-0 z-20 bg-slate-900/90 backdrop-blur-md border-b border-slate-800/80 px-5 pt-5 pb-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-slate-950 font-extrabold text-sm shadow-md shadow-emerald-500/20">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+              </svg>
+            </span>
+            <h1 class="text-xl font-extrabold tracking-tight text-white">Remind Me</h1>
+          </div>
+          <p id="header-date" class="text-xs font-medium text-slate-400 mt-1">Loading date...</p>
+        </div>
+
+        <div class="flex flex-col items-end">
+          <div id="header-clock" class="text-base font-bold tabular-nums text-emerald-400 tracking-tight">--:--</div>
+          <button type="button" id="notif-status-btn" onclick="requestAppPermissions()" class="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition active:scale-95">
+            <span id="notif-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="notif-label">Enable Alerts</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Active In-App Urgent Banner -->
+      <div id="urgent-banner" class="hidden mt-3 p-3 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="shrink-0 w-8 h-8 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+          </span>
+          <div class="truncate">
+            <p id="urgent-banner-title" class="text-xs font-bold text-amber-200 truncate">Reminder Active</p>
+            <p id="urgent-banner-sub" class="text-[11px] text-amber-300/80 truncate">Tap to confirm now</p>
+          </div>
+        </div>
+        <button type="button" id="urgent-banner-action" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs hover:bg-amber-400 transition active:scale-95">
+          Check
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content Area -->
+    <main id="main-content" class="flex-1 overflow-y-auto px-4 pt-4 pb-28 space-y-4">
+      <!-- Dynamic Tab Views Rendered Here -->
+    </main>
+
+    <!-- Bottom Mobile Navigation Bar -->
+    <nav class="fixed sm:sticky bottom-0 inset-x-0 z-30 max-w-md mx-auto bg-slate-900/95 backdrop-blur-lg border-t border-slate-800/90 px-2 py-2">
+      <div class="grid grid-cols-4 gap-1">
+        <button type="button" onclick="switchTab('today')" data-tab="today" class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition active:scale-95">
+          <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+          </svg>
+          <span class="text-[11px] font-semibold">Today</span>
+        </button>
+
+        <button type="button" onclick="switchTab('pray')" data-tab="pray" class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition active:scale-95 relative">
+          <span id="nav-pray-badge" class="hidden absolute top-1.5 right-5 w-2 h-2 rounded-full bg-emerald-400"></span>
+          <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+          <span class="text-[11px] font-semibold">Pray</span>
+        </button>
+
+        <button type="button" onclick="switchTab('tapinout')" data-tab="tapinout" class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition active:scale-95 relative">
+          <span id="nav-tap-badge" class="hidden absolute top-1.5 right-5 w-2 h-2 rounded-full bg-indigo-400"></span>
+          <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
+          </svg>
+          <span class="text-[11px] font-semibold">Tapinout</span>
+        </button>
+
+        <button type="button" onclick="switchTab('custom')" data-tab="custom" class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition active:scale-95 relative">
+          <span id="nav-custom-badge" class="hidden absolute top-1.5 right-5 w-2 h-2 rounded-full bg-amber-400"></span>
+          <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+          <span class="text-[11px] font-semibold">Custom</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Interactive Check-In Modal Popup -->
+    <div id="checkin-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+      <div class="w-full max-w-sm bg-slate-900 border border-slate-700/90 rounded-3xl p-6 shadow-2xl transform transition-all">
+        <div class="flex items-center justify-between mb-4">
+          <span id="modal-tag" class="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            Prayer Check-In
+          </span>
+          <button type="button" onclick="closeCheckinModal()" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div id="modal-icon-wrap" class="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mb-4">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </div>
+
+        <h2 id="modal-title" class="text-xl font-extrabold text-white leading-snug">
+          Did you already do your Isha prayer?
+        </h2>
+        <p id="modal-desc" class="text-sm text-slate-400 mt-2 leading-relaxed">
+          Confirming logs the exact time so you never have to wonder later tonight.
+        </p>
+
+        <div class="mt-6 space-y-2.5">
+          <button type="button" id="modal-confirm-btn" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition active:scale-[0.98]">
+            Yes, Completed ✓
+          </button>
+          <button type="button" id="modal-snooze-btn" onclick="snoozeCheckinModal()" class="w-full py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700 transition active:scale-[0.98]">
+            Not Yet (Ask again in 15m)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Custom Reminder Create/Edit Modal -->
+    <div id="custom-form-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+      <div class="w-full max-w-sm bg-slate-900 border border-slate-700/90 rounded-3xl p-6 shadow-2xl">
+        <div class="flex items-center justify-between mb-4">
+          <h3 id="custom-modal-heading" class="text-lg font-extrabold text-white">New Reminder</h3>
+          <button type="button" onclick="closeCustomFormModal()" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <form id="custom-reminder-form" onsubmit="saveCustomReminder(event)" class="space-y-4">
+          <input type="hidden" id="custom-edit-id" value="" />
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">What should I remind you?</label>
+            <input id="custom-title-input" type="text" required placeholder="e.g., Drink water, Take vitamins, Lock door" class="w-full px-3.5 py-3 rounded-2xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Note (Optional)</label>
+            <input id="custom-note-input" type="text" placeholder="Any extra details..." class="w-full px-3.5 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Time</label>
+              <input id="custom-time-input" type="time" required value="20:00" class="w-full px-3 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Repeat</label>
+              <select id="custom-repeat-input" class="w-full px-3 py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-emerald-500">
+                <option value="daily">Daily</option>
+                <option value="weekdays">Weekdays</option>
+                <option value="once">Once</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pt-2 flex gap-2.5">
+            <button type="button" onclick="closeCustomFormModal()" class="flex-1 py-3 rounded-2xl bg-slate-800 text-slate-300 font-semibold text-sm hover:bg-slate-700 transition">
+              Cancel
+            </button>
+            <button type="submit" class="flex-1 py-3 rounded-2xl bg-emerald-500 text-slate-950 font-extrabold text-sm hover:bg-emerald-400 shadow-lg shadow-emerald-500/20 transition">
+              Save Reminder
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Non-blocking Toast Feedback -->
+    <div id="toast-container" class="pointer-events-none fixed top-20 inset-x-0 z-50 flex flex-col items-center gap-2 px-4"></div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * REMIND ME - APPLICATION STATE & PERSISTENCE
+     *************************************************************************/
+    const STORAGE_KEY = 'remind_me_app_v1';
+
+    const DAYS_OF_WEEK = [
+      { key: 1, short: 'Mon', name: 'Monday' },
+      { key: 2, short: 'Tue', name: 'Tuesday' },
+      { key: 3, short: 'Wed', name: 'Wednesday' },
+      { key: 4, short: 'Thu', name: 'Thursday' },
+      { key: 5, short: 'Fri', name: 'Friday' },
+      { key: 6, short: 'Sat', name: 'Saturday' },
+      { key: 0, short: 'Sun', name: 'Sunday' },
+    ];
+
+    const CALCULATION_METHODS = [
+      { id: 20, label: 'KEMENAG (Indonesia)' },
+      { id: 11, label: 'MUIS (Singapore)' },
+      { id: 17, label: 'JAKIM (Malaysia)' },
+      { id: 3, label: 'Muslim World League (MWL)' },
+      { id: 4, label: 'Umm Al-Qura (Makkah)' },
+      { id: 2, label: 'ISNA (North America)' },
+      { id: 5, label: 'Egyptian General Authority' },
+    ];
+
+    let weekOffset = 0; // 0 = current Monday-Sunday week
+    let isSyncingPrayers = false;
+    let activeCheckinContext = null;
+
+    function getTodayDateString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getAladhanDateString(dateObj = new Date()) {
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const y = dateObj.getFullYear();
+      return `${d}-${m}-${y}`;
+    }
+
+    function getCurrentHHMM() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function timeToMinutes(hhmm) {
+      if (!hhmm || typeof hhmm !== 'string' || !hhmm.includes(':')) return 0;
+      const [h, m] = hhmm.split(':').map(Number);
+      return (h || 0) * 60 + (m || 0);
+    }
+
+    function minutesToTime(totalMinutes) {
+      const wrapped = ((totalMinutes % 1440) + 1440) % 1440;
+      const h = Math.floor(wrapped / 60);
+      const m = wrapped % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function getWeekDates(offsetWeeks = 0) {
+      const now = new Date();
+      const currentDay = now.getDay(); // 0 = Sun, 1 = Mon, ... 6 = Sat
+      const diffToMonday = currentDay === 0 ? -6 : 1 - currentDay;
+      const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday + offsetWeeks * 7);
+
+      const result = {};
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        const dayKey = d.getDay();
+        const shortLabel = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        const fullLabel = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        result[dayKey] = {
+          dateObj: d,
+          shortLabel,
+          fullLabel,
+          iso,
+          isToday: iso === getTodayDateString(),
+        };
+      }
+      return result;
+    }
+
+    function getDefaultState() {
+      return {
+        activeTab: 'today',
+        lastActiveDate: getTodayDateString(),
+        soundEnabled: true,
+        triggeredToday: {},
+        snoozedUntil: {},
+        prayerSettings: {
+          mode: 'city', // 'gps' | 'city'
+          lat: 1.0456,
+          lon: 104.0305,
+          city: 'Batam',
+          country: 'Indonesia',
+          locationLabel: 'Batam, Indonesia',
+          method: 20,
+          autoSyncDaily: true,
+          lastSyncedDate: null,
+          hijriDate: '',
+        },
+        prayers: [
+          { id: 'subuh', name: 'Subuh', enabled: true, time: '04:45', doneAt: null },
+          { id: 'dhuhur', name: 'Dhuhur', enabled: true, time: '12:05', doneAt: null },
+          { id: 'ashar', name: 'Ashar', enabled: true, time: '15:25', doneAt: null },
+          { id: 'maghrib', name: 'Maghrib', enabled: true, time: '18:05', doneAt: null },
+          { id: 'isha', name: 'Isha', enabled: true, time: '19:18', doneAt: null },
+        ],
+        tapinout: {
+          weeklySchedule: {
+            1: { shift: 'morning', tapIn: '05:00', tapOut: '13:00' },
+            2: { shift: 'morning', tapIn: '05:00', tapOut: '13:00' },
+            3: { shift: 'afternoon', tapIn: '12:00', tapOut: '19:00' },
+            4: { shift: 'afternoon', tapIn: '12:00', tapOut: '19:00' },
+            5: { shift: 'morning', tapIn: '05:00', tapOut: '13:00' },
+            6: { shift: 'off', tapIn: '05:00', tapOut: '13:00' },
+            0: { shift: 'off', tapIn: '05:00', tapOut: '13:00' },
+          },
+          todayOverride: {
+            date: getTodayDateString(),
+            tapIn: null,
+            tapOut: null,
+          },
+          todayLog: {
+            date: getTodayDateString(),
+            tappedInAt: null,
+            tappedOutAt: null,
+          },
+        },
+        customReminders: [
+          {
+            id: 'cust_1',
+            title: 'Drink a glass of water',
+            note: 'Stay hydrated before bed',
+            time: '21:00',
+            repeat: 'daily',
+            enabled: true,
+            doneDate: null,
+            doneAt: null,
+          },
+        ],
+      };
+    }
+
+    function loadState() {
+      const def = getDefaultState();
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return def;
+        const parsed = JSON.parse(raw);
+        return {
+          ...def,
+          ...parsed,
+          prayerSettings: {
+            ...def.prayerSettings,
+            ...(parsed.prayerSettings || {}),
+          },
+          prayers: Array.isArray(parsed.prayers) && parsed.prayers.length === 5 ? parsed.prayers : def.prayers,
+          tapinout: {
+            ...def.tapinout,
+            ...(parsed.tapinout || {}),
+            weeklySchedule: {
+              ...def.tapinout.weeklySchedule,
+              ...((parsed.tapinout && parsed.tapinout.weeklySchedule) || {}),
+            },
+            todayOverride: {
+              ...def.tapinout.todayOverride,
+              ...((parsed.tapinout && parsed.tapinout.todayOverride) || {}),
+            },
+            todayLog: {
+              ...def.tapinout.todayLog,
+              ...((parsed.tapinout && parsed.tapinout.todayLog) || {}),
+            },
+          },
+          customReminders: Array.isArray(parsed.customReminders) ? parsed.customReminders : def.customReminders,
+        };
+      } catch (e) {
+        console.warn('Failed to load state, resetting to defaults:', e);
+        return def;
+      }
+    }
+
+    let appState = loadState();
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.warn('Unable to save to localStorage:', e);
+      }
+    }
+
+    function checkDailyRollover(forceReset = false) {
+      const today = getTodayDateString();
+      if (forceReset || appState.lastActiveDate !== today) {
+        appState.lastActiveDate = today;
+        appState.triggeredToday = {};
+        appState.snoozedUntil = {};
+        appState.prayers = appState.prayers.map((p) => ({ ...p, doneAt: null }));
+        appState.tapinout.todayOverride = { date: today, tapIn: null, tapOut: null };
+        appState.tapinout.todayLog = { date: today, tappedInAt: null, tappedOutAt: null };
+        saveState();
+
+        if (!forceReset && appState.prayerSettings && appState.prayerSettings.autoSyncDaily) {
+          syncPrayerTimes(true);
+        }
+      }
+    }
+
+    /*************************************************************************
+     * ALADHAN LOCATION-BASED PRAYER TIMES SYNC
+     *************************************************************************/
+    function sanitizeApiTime(rawTime) {
+      if (!rawTime) return null;
+      const match = String(rawTime).match(/(\d{1,2}:\d{2})/);
+      if (!match) return null;
+      const [h, m] = match[1].split(':');
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    async function applyAladhanTimingsData(apiJson, resolvedLabel) {
+      if (!apiJson || apiJson.code !== 200 || !apiJson.data || !apiJson.data.timings) {
+        throw new Error('Invalid response from prayer times service');
+      }
+      const timings = apiJson.data.timings;
+      const mapping = {
+        subuh: sanitizeApiTime(timings.Fajr),
+        dhuhur: sanitizeApiTime(timings.Dhuhr),
+        ashar: sanitizeApiTime(timings.Asr),
+        maghrib: sanitizeApiTime(timings.Maghrib),
+        isha: sanitizeApiTime(timings.Isha),
+      };
+
+      appState.prayers = appState.prayers.map((p) => ({
+        ...p,
+        time: mapping[p.id] || p.time,
+      }));
+
+      const nowMins = timeToMinutes(getCurrentHHMM());
+      appState.prayers.forEach((p) => {
+        if (timeToMinutes(p.time) > nowMins) {
+          delete appState.triggeredToday[`pray:${p.id}`];
+        }
+      });
+
+      const hijri = apiJson.data.date && apiJson.data.date.hijri;
+      const hijriStr = hijri ? `${hijri.day} ${hijri.month.en} ${hijri.year} AH` : '';
+
+      appState.prayerSettings.locationLabel = resolvedLabel;
+      appState.prayerSettings.lastSyncedDate = getTodayDateString();
+      appState.prayerSettings.hijriDate = hijriStr;
+      saveState();
+    }
+
+    async function syncPrayerTimes(silent = false) {
+      if (isSyncingPrayers) return;
+      isSyncingPrayers = true;
+      if (!silent) renderCurrentTab();
+
+      const ps = appState.prayerSettings;
+      const dateStr = getAladhanDateString(new Date());
+      const method = ps.method || 20;
+
+      try {
+        let url = '';
+        if (ps.mode === 'gps' && ps.lat != null && ps.lon != null) {
+          url = `https://api.aladhan.com/v1/timings/${dateStr}?latitude=${encodeURIComponent(ps.lat)}&longitude=${encodeURIComponent(ps.lon)}&method=${method}`;
+        } else {
+          const city = (ps.city || 'Batam').trim();
+          const country = (ps.country || 'Indonesia').trim();
+          url = `https://api.aladhan.com/v1/timingsByCity/${dateStr}?city=${encodeURIComponent(city)}&country=${encodeURIComponent(country)}&method=${method}`;
+        }
+
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        const label =
+          ps.mode === 'gps'
+            ? ps.locationLabel || `${Number(ps.lat).toFixed(3)}, ${Number(ps.lon).toFixed(3)}`
+            : `${ps.city}, ${ps.country}`;
+
+        await applyAladhanTimingsData(data, label);
+        if (!silent) {
+          showToast(`Prayer times synced for ${label} ✓`);
+        }
+      } catch (err) {
+        console.error('Prayer sync error:', err);
+        if (!silent) {
+          showToast('Could not fetch prayer times. Check city/internet.');
+        }
+      } finally {
+        isSyncingPrayers = false;
+        renderCurrentTab();
+        evaluateRemindersAndClock();
+      }
+    }
+
+    function useCurrentGpsLocation() {
+      if (!('geolocation' in navigator)) {
+        showToast('GPS not supported on this device — use City search');
+        return;
+      }
+
+      isSyncingPrayers = true;
+      renderCurrentTab();
+      showToast('Requesting GPS location...');
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          appState.prayerSettings.mode = 'gps';
+          appState.prayerSettings.lat = lat;
+          appState.prayerSettings.lon = lon;
+
+          let areaLabel = `${lat.toFixed(3)}°, ${lon.toFixed(3)}°`;
+          try {
+            const geoRes = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10`
+            );
+            if (geoRes.ok) {
+              const geoData = await geoRes.json();
+              const addr = geoData.address || {};
+              const place = addr.city || addr.town || addr.county || addr.suburb || addr.state;
+              const country = addr.country;
+              if (place && country) {
+                areaLabel = `${place}, ${country}`;
+              } else if (place) {
+                areaLabel = place;
+              }
+            }
+          } catch (e) {
+            // Fallback to coordinates if reverse geocode fails
+          }
+
+          appState.prayerSettings.locationLabel = areaLabel;
+          saveState();
+          isSyncingPrayers = false;
+          await syncPrayerTimes(false);
+        },
+        (err) => {
+          isSyncingPrayers = false;
+          renderCurrentTab();
+          const msg =
+            err.code === 1
+              ? 'GPS permission denied — enter your City & Country below'
+              : 'Unable to get GPS fix — try City & Country search';
+          showToast(msg);
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      );
+    }
+
+    function handleCitySearchSubmit(e) {
+      e.preventDefault();
+      const cityInput = document.getElementById('pray-city-input');
+      const countryInput = document.getElementById('pray-country-input');
+      const city = cityInput ? cityInput.value.trim() : '';
+      const country = countryInput ? countryInput.value.trim() : '';
+      if (!city || !country) {
+        showToast('Please enter both City and Country');
+        return;
+      }
+      appState.prayerSettings.mode = 'city';
+      appState.prayerSettings.city = city;
+      appState.prayerSettings.country = country;
+      appState.prayerSettings.locationLabel = `${city}, ${country}`;
+      saveState();
+      syncPrayerTimes(false);
+    }
+
+    function updateCalculationMethod(methodVal) {
+      appState.prayerSettings.method = parseInt(methodVal, 10) || 20;
+      saveState();
+      syncPrayerTimes(false);
+    }
+
+    function toggleAutoSyncDaily() {
+      appState.prayerSettings.autoSyncDaily = !appState.prayerSettings.autoSyncDaily;
+      saveState();
+      renderCurrentTab();
+      showToast(
+        appState.prayerSettings.autoSyncDaily
+          ? 'Daily auto-sync enabled'
+          : 'Daily auto-sync turned off'
+      );
+    }
+
+    /*************************************************************************
+     * NOTIFICATIONS, SOUND (TONE.JS) & IN-APP CHECK-IN MODAL
+     *************************************************************************/
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      el.className =
+        'px-4 py-2.5 rounded-2xl bg-slate-800/95 border border-slate-700 text-white text-xs font-bold shadow-xl backdrop-blur-md transition-all duration-300 transform translate-y-0 opacity-100';
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function playGentleChime() {
+      if (!appState.soundEnabled || typeof Tone === 'undefined') return;
+      try {
+        if (Tone.context && Tone.context.state !== 'running') {
+          Tone.start();
+        }
+        const synth = new Tone.Synth({
+          oscillator: { type: 'sine' },
+          envelope: { attack: 0.02, decay: 0.25, sustain: 0.1, release: 0.6 },
+        }).toDestination();
+        const now = Tone.now();
+        synth.triggerAttackRelease('C5', '8n', now);
+        synth.triggerAttackRelease('E5', '8n', now + 0.16);
+        synth.triggerAttackRelease('G5', '4n', now + 0.32);
+      } catch (e) {
+        // Ignore audio autoplay block
+      }
+    }
+
+    async function requestAppPermissions() {
+      playGentleChime();
+      if (!('Notification' in window)) {
+        showToast('In-app alerts & chimes active ✓');
+        updateNotificationStatusUI();
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        showToast('Alerts & sound already active ✓');
+        updateNotificationStatusUI();
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        updateNotificationStatusUI();
+        if (perm === 'granted') {
+          showToast('System notifications enabled ✓');
+        } else {
+          showToast('Using in-app popups & sound chimes');
+        }
+      } catch (e) {
+        showToast('In-app reminders ready ✓');
+      }
+    }
+
+    function updateNotificationStatusUI() {
+      const dot = document.getElementById('notif-dot');
+      const label = document.getElementById('notif-label');
+      if (!dot || !label) return;
+      const granted = 'Notification' in window && Notification.permission === 'granted';
+      if (granted) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        label.textContent = 'Alerts On';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = 'Enable Alerts';
+      }
+    }
+
+    function sendSystemNotification(title, body) {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(title, { body });
+        } catch (e) {
+          // Ignore notification constructor issues in embedded webviews
+        }
+      }
+    }
+
+    function openCheckinModal(ctx) {
+      activeCheckinContext = ctx;
+      const modal = document.getElementById('checkin-modal');
+      const tag = document.getElementById('modal-tag');
+      const title = document.getElementById('modal-title');
+      const desc = document.getElementById('modal-desc');
+      const confirmBtn = document.getElementById('modal-confirm-btn');
+      const iconWrap = document.getElementById('modal-icon-wrap');
+      if (!modal) return;
+
+      playGentleChime();
+
+      if (ctx.type === 'pray') {
+        const prayer = appState.prayers.find((p) => p.id === ctx.id) || appState.prayers[4];
+        tag.textContent = 'Prayer Check-In';
+        tag.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+        iconWrap.className = 'w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mb-4';
+        title.textContent = `Did you already do your ${prayer.name} prayer?`;
+        desc.textContent = `Scheduled at ${prayer.time}. Confirming logs the exact time so you never have to second-guess later.`;
+        confirmBtn.textContent = `Yes, I Prayed ${prayer.name} ✓`;
+        confirmBtn.className = 'w-full py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition active:scale-[0.98]';
+        confirmBtn.onclick = () => {
+          if (!prayer.doneAt) {
+            markPrayerDone(prayer.id);
+          }
+          closeCheckinModal();
+        };
+      } else if (ctx.type === 'tapin') {
+        const shiftCfg = getTodayShiftConfig();
+        tag.textContent = 'Work Shift • Tap In';
+        tag.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30';
+        iconWrap.className = 'w-14 h-14 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 flex items-center justify-center mb-4';
+        title.textContent = 'Did you Tap In for your shift?';
+        desc.textContent = `Your shift starts around ${shiftCfg.tapIn}. Confirm now to log your tap-in timestamp.`;
+        confirmBtn.textContent = 'Yes, Tapped In ✓';
+        confirmBtn.className = 'w-full py-3.5 px-4 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white font-extrabold text-sm shadow-lg shadow-indigo-500/20 transition active:scale-[0.98]';
+        confirmBtn.onclick = () => {
+          recordTapAction('in');
+          closeCheckinModal();
+        };
+      } else if (ctx.type === 'tapout') {
+        const shiftCfg = getTodayShiftConfig();
+        tag.textContent = 'Work Shift • Tap Out';
+        tag.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+        iconWrap.className = 'w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-center justify-center mb-4';
+        title.textContent = 'Did you already Tap Out from work?';
+        desc.textContent = `Your tentative tap-out time is ${shiftCfg.tapOut}. Confirming prevents forgetting to clock out!`;
+        confirmBtn.textContent = 'Yes, Tapped Out ✓';
+        confirmBtn.className = 'w-full py-3.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20 transition active:scale-[0.98]';
+        confirmBtn.onclick = () => {
+          recordTapAction('out');
+          closeCheckinModal();
+        };
+      } else if (ctx.type === 'custom') {
+        const rem = appState.customReminders.find((r) => r.id === ctx.id);
+        if (!rem) return;
+        tag.textContent = 'Personal Reminder';
+        tag.className = 'text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30';
+        iconWrap.className = 'w-14 h-14 rounded-2xl bg-sky-500/15 border border-sky-500/30 text-sky-300 flex items-center justify-center mb-4';
+        title.textContent = rem.title;
+        desc.textContent = rem.note || `Scheduled reminder at ${rem.time}.`;
+        confirmBtn.textContent = 'Mark Done ✓';
+        confirmBtn.className = 'w-full py-3.5 px-4 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/20 transition active:scale-[0.98]';
+        confirmBtn.onclick = () => {
+          toggleCustomDone(rem.id);
+          closeCheckinModal();
+        };
+      }
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeCheckinModal() {
+      const modal = document.getElementById('checkin-modal');
+      if (modal) modal.classList.add('hidden');
+      activeCheckinContext = null;
+    }
+
+    function snoozeCheckinModal() {
+      if (activeCheckinContext) {
+        const key = `${activeCheckinContext.type}:${activeCheckinContext.id || 'shift'}`;
+        appState.snoozedUntil[key] = Date.now() + 15 * 60 * 1000;
+        saveState();
+        showToast('Snoozed — I will ask again in 15 minutes');
+      }
+      closeCheckinModal();
+    }
+
+    /*************************************************************************
+     * PRAYER & TAPINOUT ACTIONS
+     *************************************************************************/
+    function togglePrayerEnabled(prayerId) {
+      appState.prayers = appState.prayers.map((p) =>
+        p.id === prayerId ? { ...p, enabled: !p.enabled } : p
+      );
+      saveState();
+      renderCurrentTab();
+      evaluateRemindersAndClock();
+    }
+
+    function updatePrayerTime(prayerId, newTime) {
+      if (!newTime) return;
+      appState.prayers = appState.prayers.map((p) =>
+        p.id === prayerId ? { ...p, time: newTime } : p
+      );
+      delete appState.triggeredToday[`pray:${prayerId}`];
+      saveState();
+      renderCurrentTab();
+      showToast('Prayer check-in time updated');
+    }
+
+    function markPrayerDone(prayerId) {
+      const nowTime = getCurrentHHMM();
+      let toggledMessage = '';
+      appState.prayers = appState.prayers.map((p) => {
+        if (p.id !== prayerId) return p;
+        if (p.doneAt) {
+          toggledMessage = `${p.name} marked as not done yet`;
+          return { ...p, doneAt: null };
+        } else {
+          toggledMessage = `${p.name} logged at ${nowTime} ✓`;
+          return { ...p, doneAt: nowTime };
+        }
+      });
+      saveState();
+      renderCurrentTab();
+      evaluateRemindersAndClock();
+      if (toggledMessage) showToast(toggledMessage);
+    }
+
+    function getTodayShiftConfig() {
+      const dayKey = new Date().getDay();
+      const base = appState.tapinout.weeklySchedule[dayKey] || {
+        shift: 'off',
+        tapIn: '05:00',
+        tapOut: '13:00',
+      };
+      const override =
+        appState.tapinout.todayOverride &&
+        appState.tapinout.todayOverride.date === getTodayDateString()
+          ? appState.tapinout.todayOverride
+          : { tapIn: null, tapOut: null };
+
+      return {
+        shift: base.shift,
+        tapIn: override.tapIn || base.tapIn,
+        tapOut: override.tapOut || base.tapOut,
+      };
+    }
+
+    function setDayShift(dayKey, shiftType) {
+      const defaults =
+        shiftType === 'morning'
+          ? { shift: 'morning', tapIn: '05:00', tapOut: '13:00' }
+          : shiftType === 'afternoon'
+          ? { shift: 'afternoon', tapIn: '12:00', tapOut: '19:00' }
+          : { shift: 'off', tapIn: '05:00', tapOut: '13:00' };
+
+      appState.tapinout.weeklySchedule[dayKey] = defaults;
+      if (dayKey === new Date().getDay()) {
+        appState.tapinout.todayOverride = { date: getTodayDateString(), tapIn: null, tapOut: null };
+      }
+      saveState();
+      renderCurrentTab();
+      evaluateRemindersAndClock();
+    }
+
+    function updateDayShiftTime(dayKey, field, value) {
+      if (!value) return;
+      appState.tapinout.weeklySchedule[dayKey][field] = value;
+      if (dayKey === new Date().getDay()) {
+        appState.tapinout.todayOverride[field] = value;
+      }
+      saveState();
+      renderCurrentTab();
+      showToast('Schedule time updated');
+    }
+
+    function setTodayOverrideTime(field, value) {
+      if (!value) return;
+      appState.tapinout.todayOverride.date = getTodayDateString();
+      appState.tapinout.todayOverride[field] = value;
+      const dayKey = new Date().getDay();
+      if (appState.tapinout.weeklySchedule[dayKey]) {
+        appState.tapinout.weeklySchedule[dayKey][field] = value;
+      }
+      saveState();
+      renderCurrentTab();
+      showToast(`Today's ${field === 'tapIn' ? 'Tap In' : 'Tap Out'} set to ${value}`);
+    }
+
+    function adjustTodayTapTime(field, deltaMinutes) {
+      const cfg = getTodayShiftConfig();
+      const updated = minutesToTime(timeToMinutes(cfg[field]) + deltaMinutes);
+      setTodayOverrideTime(field, updated);
+    }
+
+    function recordTapAction(direction) {
+      const nowTime = getCurrentHHMM();
+      appState.tapinout.todayLog.date = getTodayDateString();
+      if (direction === 'in') {
+        appState.tapinout.todayLog.tappedInAt = nowTime;
+        showToast(`Tapped In at ${nowTime} ✓`);
+      } else {
+        appState.tapinout.todayLog.tappedOutAt = nowTime;
+        showToast(`Tapped Out at ${nowTime} ✓`);
+      }
+      saveState();
+      renderCurrentTab();
+      evaluateRemindersAndClock();
+    }
+
+    function clearTapAction(direction) {
+      if (direction === 'in') {
+        appState.tapinout.todayLog.tappedInAt = null;
+      } else {
+        appState.tapinout.todayLog.tappedOutAt = null;
+      }
+      saveState();
+      renderCurrentTab();
+      evaluateRemindersAndClock();
+      showToast('Tap timestamp cleared');
+    }
+
+    /*************************************************************************
+     * CUSTOM REMINDERS CRUD
+     *************************************************************************/
+    function openCustomFormModal(editId = null) {
+      const modal = document.getElementById('custom-form-modal');
+      const heading = document.getElementById('custom-modal-heading');
+      const idInput = document.getElementById('custom-edit-id');
+      const titleInput = document.getElementById('custom-title-input');
+      const noteInput = document.getElementById('custom-note-input');
+      const timeInput = document.getElementById('custom-time-input');
+      const repeatInput = document.getElementById('custom-repeat-input');
+
+      if (editId) {
+        const rem = appState.customReminders.find((r) => r.id === editId);
+        if (!rem) return;
+        heading.textContent = 'Edit Reminder';
+        idInput.value = rem.id;
+        titleInput.value = rem.title;
+        noteInput.value = rem.note || '';
+        timeInput.value = rem.time;
+        repeatInput.value = rem.repeat || 'daily';
+      } else {
+        heading.textContent = 'New Reminder';
+        idInput.value = '';
+        titleInput.value = '';
+        noteInput.value = '';
+        timeInput.value = '20:00';
+        repeatInput.value = 'daily';
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeCustomFormModal() {
+      const modal = document.getElementById('custom-form-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function saveCustomReminder(e) {
+      e.preventDefault();
+      const editId = document.getElementById('custom-edit-id').value;
+      const title = document.getElementById('custom-title-input').value.trim();
+      const note = document.getElementById('custom-note-input').value.trim();
+      const time = document.getElementById('custom-time-input').value;
+      const repeat = document.getElementById('custom-repeat-input').value;
+
+      if (!title || !time) return;
+
+      if (editId) {
+        appState.customReminders = appState.customReminders.map((r) =>
+          r.id === editId ? { ...r, title, note, time, repeat } : r
+        );
+        delete appState.triggeredToday[`custom:${editId}`];
+        showToast('Reminder updated ✓');
+      } else {
+        appState.customReminders.unshift({
+          id: 'cust_' + Date.now(),
+          title,
+          note,
+          time,
+          repeat,
+          enabled: true,
+          doneDate: null,
+          doneAt: null,
+        });
+        showToast('Reminder added ✓');
+      }
+
+      saveState();
+      closeCustomFormModal();
+      renderCurrentTab();
+      evaluateRemindersAndClock();
+    }
+
+    function toggleCustomEnabled(id) {
+      appState.customReminders = appState.customReminders.map((r) =>
+        r.id === id ? { ...r, enabled: !r.enabled } : r
+      );
+      saveState();
+      renderCurrentTab();
+    }
+
+    function toggleCustomDone(id) {
+      const today = getTodayDateString();
+      const nowTime = getCurrentHHMM();
+      appState.customReminders = appState.customReminders.map((r) => {
+        if (r.id !== id) return r;
+        const alreadyDone = r.doneDate === today;
+        return {
+          ...r,
+          doneDate: alreadyDone ? null : today,
+          doneAt: alreadyDone ? null : nowTime,
+        };
+      });
+      saveState();
+      renderCurrentTab();
+      evaluateRemindersAndClock();
+    }
+
+    function deleteCustomReminder(id) {
+      appState.customReminders = appState.customReminders.filter((r) => r.id !== id);
+      saveState();
+      renderCurrentTab();
+      showToast('Reminder deleted');
+    }
+
+    /*************************************************************************
+     * LIVE CLOCK, URGENT BANNER & AUTOMATIC TRIGGER ENGINE
+     *************************************************************************/
+    function evaluateRemindersAndClock() {
+      checkDailyRollover(false);
+
+      const now = new Date();
+      const headerDateEl = document.getElementById('header-date');
+      const headerClockEl = document.getElementById('header-clock');
+
+      if (headerDateEl) {
+        headerDateEl.textContent = now.toLocaleDateString('en-US', {
+          weekday: 'long',
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        });
+      }
+      if (headerClockEl) {
+        headerClockEl.textContent = now.toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+      }
+
+      const currentMins = now.getHours() * 60 + now.getMinutes();
+      const today = getTodayDateString();
+      let urgentItem = null;
+
+      // 1. Evaluate enabled prayers
+      const enabledPrayers = appState.prayers.filter((p) => p.enabled);
+      const pendingPrayers = enabledPrayers.filter((p) => !p.doneAt);
+      const prayBadge = document.getElementById('nav-pray-badge');
+      if (prayBadge) {
+        prayBadge.classList.toggle('hidden', pendingPrayers.length === 0);
+      }
+
+      for (const p of enabledPrayers) {
+        const pMins = timeToMinutes(p.time);
+        if (!p.doneAt && currentMins >= pMins) {
+          urgentItem = {
+            title: `Did you already pray ${p.name}?`,
+            sub: `Scheduled at ${p.time} • Tap to confirm`,
+            ctx: { type: 'pray', id: p.id },
+          };
+
+          const trigKey = `pray:${p.id}`;
+          const snoozed = appState.snoozedUntil[trigKey] && Date.now() < appState.snoozedUntil[trigKey];
+          if (!appState.triggeredToday[trigKey] && !snoozed) {
+            appState.triggeredToday[trigKey] = true;
+            saveState();
+            sendSystemNotification('Remind Me • Prayer Check', `Did you already do your ${p.name} prayer?`);
+            openCheckinModal({ type: 'pray', id: p.id });
+          }
+        }
+      }
+
+      // 2. Evaluate Tapinout
+      const shiftCfg = getTodayShiftConfig();
+      const tapLog = appState.tapinout.todayLog;
+      const tapBadge = document.getElementById('nav-tap-badge');
+      if (tapBadge) {
+        const needsTap = shiftCfg.shift !== 'off' && (!tapLog.tappedInAt || !tapLog.tappedOutAt);
+        tapBadge.classList.toggle('hidden', !needsTap);
+      }
+
+      if (shiftCfg.shift !== 'off') {
+        const inMins = timeToMinutes(shiftCfg.tapIn);
+        const outMins = timeToMinutes(shiftCfg.tapOut);
+
+        if (!tapLog.tappedInAt && currentMins >= inMins && currentMins < outMins) {
+          if (!urgentItem) {
+            urgentItem = {
+              title: 'Remember to Tap In for work',
+              sub: `Shift started at ${shiftCfg.tapIn}`,
+              ctx: { type: 'tapin' },
+            };
+          }
+          const trigKey = 'tapin:shift';
+          const snoozed = appState.snoozedUntil[trigKey] && Date.now() < appState.snoozedUntil[trigKey];
+          if (!appState.triggeredToday[trigKey] && !snoozed) {
+            appState.triggeredToday[trigKey] = true;
+            saveState();
+            sendSystemNotification('Remind Me • Tap In', `Time to Tap In for your ${shiftCfg.shift} shift!`);
+            openCheckinModal({ type: 'tapin' });
+          }
+        }
+
+        if (!tapLog.tappedOutAt && currentMins >= outMins) {
+          urgentItem = {
+            title: 'Did you already Tap Out?',
+            sub: `Tentative tap-out time (${shiftCfg.tapOut}) reached`,
+            ctx: { type: 'tapout' },
+          };
+          const trigKey = 'tapout:shift';
+          const snoozed = appState.snoozedUntil[trigKey] && Date.now() < appState.snoozedUntil[trigKey];
+          if (!appState.triggeredToday[trigKey] && !snoozed) {
+            appState.triggeredToday[trigKey] = true;
+            saveState();
+            sendSystemNotification('Remind Me • Tap Out', 'Did you remember to Tap Out from work?');
+            openCheckinModal({ type: 'tapout' });
+          }
+        }
+      }
+
+      // 3. Evaluate Custom Reminders
+      const activeCustoms = appState.customReminders.filter((r) => r.enabled);
+      const customBadge = document.getElementById('nav-custom-badge');
+      if (customBadge) {
+        const pendingCustoms = activeCustoms.filter((r) => r.doneDate !== today);
+        customBadge.classList.toggle('hidden', pendingCustoms.length === 0);
+      }
+
+      for (const r of activeCustoms) {
+        if (r.doneDate === today) continue;
+        const rMins = timeToMinutes(r.time);
+        if (currentMins >= rMins) {
+          if (!urgentItem) {
+            urgentItem = {
+              title: r.title,
+              sub: `Due at ${r.time}`,
+              ctx: { type: 'custom', id: r.id },
+            };
+          }
+          const trigKey = `custom:${r.id}`;
+          const snoozed = appState.snoozedUntil[trigKey] && Date.now() < appState.snoozedUntil[trigKey];
+          if (!appState.triggeredToday[trigKey] && !snoozed) {
+            appState.triggeredToday[trigKey] = true;
+            saveState();
+            sendSystemNotification('Remind Me', r.title);
+            openCheckinModal({ type: 'custom', id: r.id });
+          }
+        }
+      }
+
+      // Update Urgent Banner UI
+      const banner = document.getElementById('urgent-banner');
+      if (banner) {
+        if (urgentItem) {
+          document.getElementById('urgent-banner-title').textContent = urgentItem.title;
+          document.getElementById('urgent-banner-sub').textContent = urgentItem.sub;
+          document.getElementById('urgent-banner-action').onclick = () => openCheckinModal(urgentItem.ctx);
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
+    }
+
+    /*************************************************************************
+     * NAVIGATION & VIEW RENDERERS
+     *************************************************************************/
+    function switchTab(tabName) {
+      appState.activeTab = tabName;
+      saveState();
+      updateNavButtons();
+      renderCurrentTab();
+    }
+
+    function updateNavButtons() {
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const isActive = btn.dataset.tab === appState.activeTab;
+        if (isActive) {
+          btn.className =
+            'nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition active:scale-95 relative bg-emerald-500/15 text-emerald-400';
+        } else {
+          btn.className =
+            'nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition active:scale-95 relative text-slate-400 hover:text-slate-200';
+        }
+      });
+    }
+
+    function renderCurrentTab() {
+      const container = document.getElementById('main-content');
+      if (!container) return;
+
+      if (appState.activeTab === 'pray') {
+        container.innerHTML = renderPrayView();
+      } else if (appState.activeTab === 'tapinout') {
+        container.innerHTML = renderTapinoutView();
+      } else if (appState.activeTab === 'custom') {
+        container.innerHTML = renderCustomView();
+      } else {
+        container.innerHTML = renderTodayView();
+      }
+    }
+
+    /* ---------------- 1. TODAY DASHBOARD VIEW ---------------- */
+    function renderTodayView() {
+      const enabledPrayers = appState.prayers.filter((p) => p.enabled);
+      const completedPrayersCount = enabledPrayers.filter((p) => Boolean(p.doneAt)).length;
+      const shiftCfg = getTodayShiftConfig();
+      const tapLog = appState.tapinout.todayLog;
+      const today = getTodayDateString();
+      const activeCustoms = appState.customReminders.filter((r) => r.enabled);
+
+      const prayersHTML =
+        enabledPrayers.length === 0
+          ? `<div class="p-4 rounded-2xl bg-slate-800/50 border border-slate-700/60 text-center">
+              <p class="text-xs text-slate-400">All prayer check-ins are toggled off.</p>
+              <button type="button" onclick="switchTab('pray')" class="mt-2 text-xs font-bold text-emerald-400 hover:underline">Configure Prayers →</button>
+            </div>`
+          : enabledPrayers
+              .map((p) => {
+                const isDone = Boolean(p.doneAt);
+                return `
+                  <div class="p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition ${
+                    isDone
+                      ? 'bg-emerald-950/25 border-emerald-500/35'
+                      : 'bg-slate-800/75 border-slate-700/75'
+                  }">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2">
+                        <span class="text-sm font-extrabold text-white">${p.name}</span>
+                        <span class="text-[11px] font-semibold text-slate-400">${p.time}</span>
+                      </div>
+                      <p class="text-xs mt-0.5 ${isDone ? 'text-emerald-300 font-semibold' : 'text-slate-400'}">
+                        ${isDone ? `Prayed at ${p.doneAt} ✓` : 'Not confirmed yet'}
+                      </p>
+                    </div>
+                    <button type="button" onclick="markPrayerDone('${p.id}')" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold transition active:scale-95 ${
+                      isDone
+                        ? 'bg-slate-800 text-slate-300 border border-slate-700'
+                        : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-md shadow-emerald-500/20'
+                    }">
+                      ${isDone ? 'Undo' : 'I Prayed ✓'}
+                    </button>
+                  </div>
+                `;
+              })
+              .join('');
+
+      const customsHTML =
+        activeCustoms.length === 0
+          ? `<div class="p-4 rounded-2xl bg-slate-800/50 border border-slate-700/60 text-center">
+              <p class="text-xs text-slate-400">No active personal reminders.</p>
+              <button type="button" onclick="openCustomFormModal()" class="mt-2 text-xs font-bold text-emerald-400 hover:underline">+ Add Reminder</button>
+            </div>`
+          : activeCustoms
+              .map((r) => {
+                const isDone = r.doneDate === today;
+                return `
+                  <div class="p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
+                    isDone ? 'bg-slate-800/40 border-slate-800 opacity-70' : 'bg-slate-800/75 border-slate-700/75'
+                  }">
+                    <div class="min-w-0">
+                      <p class="text-sm font-bold text-white truncate ${isDone ? 'line-through text-slate-400' : ''}">${r.title}</p>
+                      <p class="text-[11px] text-slate-400 mt-0.5">${r.time} • ${r.repeat}${isDone ? ` • Done ${r.doneAt}` : ''}</p>
+                    </div>
+                    <button type="button" onclick="toggleCustomDone('${r.id}')" class="shrink-0 px-3 py-2 rounded-xl text-xs font-extrabold transition active:scale-95 ${
+                      isDone
+                        ? 'bg-slate-800 text-slate-300 border border-slate-700'
+                        : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+                    }">
+                      ${isDone ? 'Undo' : 'Done ✓'}
+                    </button>
+                  </div>
+                `;
+              })
+              .join('');
+
+      return `
+        <div class="tab-panel space-y-5">
+          <!-- Section 1: Today's Work Shift (Tapinout) -->
+          <section class="p-4 rounded-2xl bg-gradient-to-br from-indigo-950/70 to-slate-800/90 border border-indigo-500/30 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300">Work Shift</span>
+                <h2 class="text-base font-extrabold text-white mt-1">
+                  ${
+                    shiftCfg.shift === 'off'
+                      ? 'Day Off Today'
+                      : `${shiftCfg.shift === 'morning' ? 'Morning Shift' : 'Afternoon Shift'} (${shiftCfg.tapIn} – ${shiftCfg.tapOut})`
+                  }
+                </h2>
+              </div>
+              <button type="button" onclick="switchTab('tapinout')" class="text-xs font-bold text-indigo-300 hover:underline">
+                Edit Schedule
+              </button>
+            </div>
+
+            ${
+              shiftCfg.shift !== 'off'
+                ? `<div class="grid grid-cols-2 gap-2.5">
+                    <button type="button" onclick="${
+                      tapLog.tappedInAt ? "clearTapAction('in')" : "recordTapAction('in')"
+                    }" class="p-3 rounded-xl border text-left transition active:scale-95 ${
+                      tapLog.tappedInAt
+                        ? 'bg-emerald-500/15 border-emerald-500/40'
+                        : 'bg-slate-900/90 border-slate-700 hover:border-indigo-400'
+                    }">
+                      <span class="block text-[10px] font-bold uppercase text-slate-400">Tap In (${shiftCfg.tapIn})</span>
+                      <span class="block text-sm font-extrabold mt-0.5 ${
+                        tapLog.tappedInAt ? 'text-emerald-300' : 'text-white'
+                      }">
+                        ${tapLog.tappedInAt ? `In at ${tapLog.tappedInAt} ✓` : 'Tap In Now'}
+                      </span>
+                    </button>
+
+                    <button type="button" onclick="${
+                      tapLog.tappedOutAt ? "clearTapAction('out')" : "recordTapAction('out')"
+                    }" class="p-3 rounded-xl border text-left transition active:scale-95 ${
+                      tapLog.tappedOutAt
+                        ? 'bg-emerald-500/15 border-emerald-500/40'
+                        : 'bg-slate-900/90 border-slate-700 hover:border-amber-400'
+                    }">
+                      <span class="block text-[10px] font-bold uppercase text-slate-400">Tap Out (${shiftCfg.tapOut})</span>
+                      <span class="block text-sm font-extrabold mt-0.5 ${
+                        tapLog.tappedOutAt ? 'text-emerald-300' : 'text-amber-300'
+                      }">
+                        ${tapLog.tappedOutAt ? `Out at ${tapLog.tappedOutAt} ✓` : 'Tap Out Now'}
+                      </span>
+                    </button>
+                  </div>`
+                : `<p class="text-xs text-slate-400">No tap-in or tap-out scheduled for today.</p>`
+            }
+          </section>
+
+          <!-- Section 2: Daily Prayers -->
+          <section class="space-y-2.5">
+            <div class="flex items-center justify-between px-1">
+              <div>
+                <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                  Daily Prayers (${completedPrayersCount}/${enabledPrayers.length})
+                </h2>
+                <p class="text-[11px] text-emerald-400/90 font-medium mt-0.5 flex items-center gap-1">
+                  <span>📍</span>
+                  <span>${appState.prayerSettings.locationLabel || 'Location not set'}</span>
+                </p>
+              </div>
+              <button type="button" onclick="switchTab('pray')" class="text-xs font-bold text-emerald-400 hover:underline">
+                Location & Toggles
+              </button>
+            </div>
+            <div class="space-y-2">
+              ${prayersHTML}
+            </div>
+          </section>
+
+          <!-- Section 3: Custom Reminders -->
+          <section class="space-y-2.5">
+            <div class="flex items-center justify-between px-1">
+              <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Personal Reminders</h2>
+              <button type="button" onclick="openCustomFormModal()" class="text-xs font-bold text-sky-400 hover:underline">
+                + Add New
+              </button>
+            </div>
+            <div class="space-y-2">
+              ${customsHTML}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    /* ---------------- 2. BUILT-IN PRAY TAB ---------------- */
+    function renderPrayView() {
+      const enabledCount = appState.prayers.filter((p) => p.enabled).length;
+      const ps = appState.prayerSettings;
+
+      const methodOptionsHTML = CALCULATION_METHODS.map(
+        (m) =>
+          `<option value="${m.id}" ${Number(ps.method) === m.id ? 'selected' : ''}>${m.label}</option>`
+      ).join('');
+
+      const listHTML = appState.prayers
+        .map((p) => {
+          const isDone = Boolean(p.doneAt);
+          return `
+            <div class="p-4 rounded-2xl border transition ${
+              p.enabled
+                ? isDone
+                  ? 'bg-emerald-950/25 border-emerald-500/35'
+                  : 'bg-slate-800/80 border-slate-700/80'
+                : 'bg-slate-900/60 border-slate-800/80 opacity-65'
+            } space-y-3">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <h3 class="text-base font-extrabold text-white">${p.name}</h3>
+                    ${
+                      isDone
+                        ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Done at ${p.doneAt} ✓</span>`
+                        : p.enabled
+                        ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-700 text-slate-300">Active</span>`
+                        : `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-500">Muted</span>`
+                    }
+                  </div>
+                  <p class="text-xs text-slate-400 mt-0.5">
+                    ${p.enabled ? `App will ask: "Did you already do ${p.name}?"` : 'Reminder turned off'}
+                  </p>
+                </div>
+
+                <!-- On/Off Toggle Switch -->
+                <button type="button" onclick="togglePrayerEnabled('${p.id}')" aria-label="Toggle ${p.name}" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                  p.enabled ? 'bg-emerald-500' : 'bg-slate-700'
+                }">
+                  <span class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                    p.enabled ? 'translate-x-5' : 'translate-x-0'
+                  }"></span>
+                </button>
+              </div>
+
+              <!-- Bottom Row: Editable Check-In Time + Quick Done Button -->
+              <div class="pt-2 border-t border-slate-700/50 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <label class="text-[11px] font-semibold text-slate-400 uppercase">Ask at:</label>
+                  <input type="time" value="${p.time}" onchange="updatePrayerTime('${p.id}', this.value)" class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:border-emerald-500" />
+                </div>
+
+                <button type="button" onclick="markPrayerDone('${p.id}')" class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition active:scale-95 ${
+                  isDone
+                    ? 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
+                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500 hover:text-slate-950'
+                }">
+                  ${isDone ? 'Undo Check-In' : 'Mark as Prayed'}
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      return `
+        <div class="tab-panel space-y-4">
+          <!-- Location & Accurate Prayer Times Sync Card -->
+          <div class="p-4 rounded-2xl bg-gradient-to-br from-emerald-950/60 to-slate-800/90 border border-emerald-500/30 space-y-3.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-sm">📍</span>
+                  <h2 class="text-sm font-extrabold text-white">${ps.locationLabel || 'Set Your Location'}</h2>
+                </div>
+                <p class="text-[11px] text-emerald-300/90 font-medium mt-0.5">
+                  ${ps.hijriDate ? `${ps.hijriDate} • ` : ''}${
+                    ps.lastSyncedDate === getTodayDateString()
+                      ? 'Synced for today ✓'
+                      : 'Tap sync to update today’s times'
+                  }
+                </p>
+              </div>
+              <span class="shrink-0 px-2.5 py-1 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-extrabold">
+                ${enabledCount}/5 On
+              </span>
+            </div>
+
+            <!-- GPS Location Button -->
+            <button type="button" onclick="useCurrentGpsLocation()" ${isSyncingPrayers ? 'disabled' : ''} class="w-full py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-extrabold text-xs shadow-md shadow-emerald-500/20 transition active:scale-[0.98] flex items-center justify-center gap-2">
+              <svg class="w-4 h-4 ${isSyncingPrayers ? 'animate-spin' : ''}" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span>${isSyncingPrayers ? 'Syncing Accurate Times...' : 'Use Current GPS Location'}</span>
+            </button>
+
+            <!-- Manual City & Country Search -->
+            <form onsubmit="handleCitySearchSubmit(event)" class="grid grid-cols-12 gap-2">
+              <input id="pray-city-input" type="text" value="${ps.city || ''}" placeholder="City (e.g. Batam)" class="col-span-5 px-2.5 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-xs font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+              <input id="pray-country-input" type="text" value="${ps.country || ''}" placeholder="Country" class="col-span-4 px-2.5 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-xs font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+              <button type="submit" ${isSyncingPrayers ? 'disabled' : ''} class="col-span-3 py-2 px-2 rounded-xl bg-slate-700 hover:bg-slate-600 disabled:opacity-60 text-white font-bold text-xs transition active:scale-95">
+                Fetch
+              </button>
+            </form>
+
+            <!-- Calculation Method & Auto-Sync Daily -->
+            <div class="pt-2 border-t border-slate-700/60 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-[11px] font-semibold text-slate-400 shrink-0">Method:</label>
+                <select onchange="updateCalculationMethod(this.value)" class="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700 text-xs font-semibold text-slate-200 focus:outline-none focus:border-emerald-500">
+                  ${methodOptionsHTML}
+                </select>
+              </div>
+
+              <div class="flex items-center justify-between pt-0.5">
+                <button type="button" onclick="toggleAutoSyncDaily()" class="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-300">
+                  <span class="w-4 h-4 rounded flex items-center justify-center border ${
+                    ps.autoSyncDaily
+                      ? 'bg-emerald-500 border-emerald-500 text-slate-950'
+                      : 'border-slate-600 bg-slate-900'
+                  }">
+                    ${ps.autoSyncDaily ? '✓' : ''}
+                  </span>
+                  <span>Auto-sync daily</span>
+                </button>
+
+                <button type="button" onclick="openCheckinModal({ type: 'pray', id: 'isha' })" class="text-[11px] font-bold text-emerald-400 hover:underline">
+                  🔔 Test Isha Prompt
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            ${listHTML}
+          </div>
+        </div>
+      `;
+    }
+
+    /* ---------------- 3. BUILT-IN TAPINOUT TAB ---------------- */
+    function changeScheduleWeek(delta) {
+      if (delta === 0) {
+        weekOffset = 0;
+      } else {
+        weekOffset += delta;
+      }
+      renderCurrentTab();
+    }
+
+    function renderTapinoutView() {
+      const shiftCfg = getTodayShiftConfig();
+      const log = appState.tapinout.todayLog;
+      const weekDates = getWeekDates(weekOffset);
+      const monDate = weekDates[1];
+      const sunDate = weekDates[0];
+      const weekRangeLabel = `${monDate.shortLabel} – ${sunDate.fullLabel}`;
+
+      const weeklyRowsHTML = DAYS_OF_WEEK.map((d) => {
+        const entry = appState.tapinout.weeklySchedule[d.key];
+        const dayDateInfo = weekDates[d.key];
+        const isToday = dayDateInfo.isToday;
+        return `
+          <div class="p-3.5 rounded-2xl border ${
+            isToday ? 'bg-indigo-950/30 border-indigo-500/50 shadow-md shadow-indigo-950/30' : 'bg-slate-800/60 border-slate-700/60'
+          } space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-sm font-extrabold text-white">${d.name}</span>
+                  <span class="text-xs font-bold px-2 py-0.5 rounded-lg ${
+                    isToday
+                      ? 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/30'
+                      : 'bg-slate-900/90 text-slate-300 border border-slate-700/80'
+                  }">${dayDateInfo.shortLabel}</span>
+                  ${
+                    isToday
+                      ? '<span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-indigo-500 text-white">Today</span>'
+                      : ''
+                  }
+                </div>
+              </div>
+
+              <!-- Shift Selector Pills -->
+              <div class="inline-flex shrink-0 rounded-xl bg-slate-900 p-1 border border-slate-700/80">
+                <button type="button" onclick="setDayShift(${d.key}, 'morning')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  entry.shift === 'morning'
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'text-slate-400 hover:text-white'
+                }">Morning</button>
+                <button type="button" onclick="setDayShift(${d.key}, 'afternoon')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  entry.shift === 'afternoon'
+                    ? 'bg-indigo-500 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }">Afternoon</button>
+                <button type="button" onclick="setDayShift(${d.key}, 'off')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                  entry.shift === 'off'
+                    ? 'bg-slate-700 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }">Off</button>
+              </div>
+            </div>
+
+            ${
+              entry.shift !== 'off'
+                ? `<div class="grid grid-cols-2 gap-2 pt-1">
+                    <div class="flex items-center justify-between bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-slate-700/70">
+                      <span class="text-[11px] font-semibold text-slate-400">In</span>
+                      <input type="time" value="${entry.tapIn}" onchange="updateDayShiftTime(${d.key}, 'tapIn', this.value)" class="bg-transparent text-xs font-bold text-white focus:outline-none" />
+                    </div>
+                    <div class="flex items-center justify-between bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-slate-700/70">
+                      <span class="text-[11px] font-semibold text-slate-400">Out</span>
+                      <input type="time" value="${entry.tapOut}" onchange="updateDayShiftTime(${d.key}, 'tapOut', this.value)" class="bg-transparent text-xs font-bold text-white focus:outline-none" />
+                    </div>
+                  </div>`
+                : `<p class="text-[11px] text-slate-500">Scheduled Day Off</p>`
+            }
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="tab-panel space-y-4">
+          <!-- Today's Active Tap-In / Tap-Out Control Card -->
+          <div class="p-4 rounded-2xl bg-gradient-to-br from-indigo-950/70 to-slate-800/90 border border-indigo-500/30 space-y-3.5">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-extrabold text-white">Today's Tapinout Log</h2>
+                <p class="text-xs text-slate-300 mt-0.5">
+                  ${
+                    shiftCfg.shift === 'off'
+                      ? 'Today is marked as Day Off'
+                      : `${shiftCfg.shift === 'morning' ? 'Morning' : 'Afternoon'} Shift • Tentative times editable below`
+                  }
+                </p>
+              </div>
+              <button type="button" onclick="openCheckinModal({ type: 'tapout' })" class="shrink-0 px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-bold hover:bg-amber-500 hover:text-slate-950 transition">
+                Test Alert
+              </button>
+            </div>
+
+            ${
+              shiftCfg.shift !== 'off'
+                ? `
+              <!-- Quick Adjust Tentative Times for Today -->
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-700/80 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-400">TAP IN</span>
+                    <input type="time" value="${shiftCfg.tapIn}" onchange="setTodayOverrideTime('tapIn', this.value)" class="bg-slate-800 px-2 py-0.5 rounded-lg text-xs font-bold text-white border border-slate-700" />
+                  </div>
+                  <div class="flex gap-1">
+                    <button type="button" onclick="adjustTodayTapTime('tapIn', -15)" class="flex-1 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300">-15m</button>
+                    <button type="button" onclick="adjustTodayTapTime('tapIn', 15)" class="flex-1 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300">+15m</button>
+                  </div>
+                  <button type="button" onclick="${
+                    log.tappedInAt ? "clearTapAction('in')" : "recordTapAction('in')"
+                  }" class="w-full py-2.5 rounded-xl text-xs font-extrabold transition ${
+                    log.tappedInAt
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-indigo-500 hover:bg-indigo-400 text-white'
+                  }">
+                    ${log.tappedInAt ? `In: ${log.tappedInAt} ✓` : 'Tap In Now'}
+                  </button>
+                </div>
+
+                <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-700/80 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-400">TAP OUT</span>
+                    <input type="time" value="${shiftCfg.tapOut}" onchange="setTodayOverrideTime('tapOut', this.value)" class="bg-slate-800 px-2 py-0.5 rounded-lg text-xs font-bold text-white border border-slate-700" />
+                  </div>
+                  <div class="flex gap-1">
+                    <button type="button" onclick="adjustTodayTapTime('tapOut', -15)" class="flex-1 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300">-15m</button>
+                    <button type="button" onclick="adjustTodayTapTime('tapOut', 15)" class="flex-1 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300">+15m</button>
+                  </div>
+                  <button type="button" onclick="${
+                    log.tappedOutAt ? "clearTapAction('out')" : "recordTapAction('out')"
+                  }" class="w-full py-2.5 rounded-xl text-xs font-extrabold transition ${
+                    log.tappedOutAt
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                  }">
+                    ${log.tappedOutAt ? `Out: ${log.tappedOutAt} ✓` : 'Tap Out Now'}
+                  </button>
+                </div>
+              </div>
+              `
+                : ''
+            }
+          </div>
+
+          <!-- Weekly Shift Schedule with Calendar Dates -->
+          <section class="space-y-2.5">
+            <div class="px-1 flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Weekly Shift Schedule</h3>
+                <p class="text-xs font-bold text-indigo-300 mt-0.5">${weekRangeLabel}</p>
+              </div>
+              <div class="inline-flex items-center gap-1 bg-slate-800 p-1 rounded-xl border border-slate-700/80">
+                <button type="button" onclick="changeScheduleWeek(-1)" aria-label="Previous week" class="px-2 py-1 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700 transition">‹</button>
+                <button type="button" onclick="changeScheduleWeek(0)" class="px-2 py-1 rounded-lg text-[11px] font-bold ${
+                  weekOffset === 0 ? 'bg-indigo-500 text-white' : 'text-slate-300 hover:bg-slate-700'
+                } transition">This Week</button>
+                <button type="button" onclick="changeScheduleWeek(1)" aria-label="Next week" class="px-2 py-1 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-700 transition">›</button>
+              </div>
+            </div>
+            <div class="space-y-2">
+              ${weeklyRowsHTML}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    /* ---------------- 4. CUSTOM REMINDERS TAB ---------------- */
+    function renderCustomView() {
+      const today = getTodayDateString();
+      const cardsHTML =
+        appState.customReminders.length === 0
+          ? `<div class="p-8 rounded-3xl bg-slate-800/50 border border-slate-700/60 text-center space-y-2">
+              <p class="text-sm font-bold text-slate-300">No custom reminders yet</p>
+              <p class="text-xs text-slate-400">Create reminders for anything you want to remember during your day.</p>
+            </div>`
+          : appState.customReminders
+              .map((r) => {
+                const isDone = r.doneDate === today;
+                return `
+                  <div class="p-4 rounded-2xl border transition ${
+                    r.enabled
+                      ? isDone
+                        ? 'bg-slate-800/40 border-slate-800 opacity-75'
+                        : 'bg-slate-800/80 border-slate-700/80'
+                      : 'bg-slate-900/60 border-slate-800 opacity-60'
+                  } space-y-3">
+                    <div class="flex items-start justify-between gap-3">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                          <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 text-xs font-extrabold">${r.time}</span>
+                          <span class="text-[11px] font-semibold uppercase text-slate-400">${r.repeat}</span>
+                        </div>
+                        <h3 class="text-base font-extrabold text-white mt-1.5 ${isDone ? 'line-through text-slate-400' : ''}">${r.title}</h3>
+                        ${r.note ? `<p class="text-xs text-slate-400 mt-0.5">${r.note}</p>` : ''}
+                      </div>
+
+                      <button type="button" onclick="toggleCustomEnabled('${r.id}')" aria-label="Toggle reminder" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                        r.enabled ? 'bg-sky-500' : 'bg-slate-700'
+                      }">
+                        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
+                          r.enabled ? 'translate-x-5' : 'translate-x-0'
+                        }"></span>
+                      </button>
+                    </div>
+
+                    <div class="pt-2 border-t border-slate-700/50 flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-2">
+                        <button type="button" onclick="openCustomFormModal('${r.id}')" class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-700 text-xs font-semibold text-slate-300 border border-slate-700">
+                          Edit
+                        </button>
+                        <button type="button" onclick="deleteCustomReminder('${r.id}')" class="px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-xs font-semibold text-rose-300 border border-rose-500/30">
+                          Delete
+                        </button>
+                      </div>
+
+                      <button type="button" onclick="toggleCustomDone('${r.id}')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition ${
+                        isDone
+                          ? 'bg-slate-800 text-slate-300 border border-slate-700'
+                          : 'bg-sky-500 hover:bg-sky-400 text-slate-950'
+                      }">
+                        ${isDone ? `Done ${r.doneAt} ✓` : 'Complete ✓'}
+                      </button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join('');
+
+      return `
+        <div class="tab-panel space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-extrabold text-white">Custom Reminders</h2>
+              <p class="text-xs text-slate-400">Your personal daily & one-time alerts</p>
+            </div>
+            <button type="button" onclick="openCustomFormModal()" class="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-emerald-500/20 transition active:scale-95">
+              + New Reminder
+            </button>
+          </div>
+
+          <div class="space-y-2.5">
+            ${cardsHTML}
+          </div>
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * INITIALIZATION
+     *************************************************************************/
+    function initRemindMeApp() {
+      try {
+        checkDailyRollover(false);
+        updateNotificationStatusUI();
+        updateNavButtons();
+        renderCurrentTab();
+        evaluateRemindersAndClock();
+        setInterval(evaluateRemindersAndClock, 1000);
+
+        if (
+          appState.prayerSettings &&
+          appState.prayerSettings.autoSyncDaily &&
+          appState.prayerSettings.lastSyncedDate !== getTodayDateString()
+        ) {
+          syncPrayerTimes(true);
+        }
+      } catch (err) {
+        console.error('Initialization error:', err);
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initRemindMeApp);
+    } else {
+      initRemindMeApp();
+    }
+  </script>
+</body>
+</html>
